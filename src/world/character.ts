@@ -254,7 +254,6 @@ export function createExplorer(initialLook: CharacterLook, options: RigOptions =
       if (group) group.visible = key === look.accessory;
     }
   }
-  setLook(initialLook);
 
   // ---- Animation --------------------------------------------------------
   let t = Math.random() * 4;
@@ -385,5 +384,6 @@ export function createExplorer(initialLook: CharacterLook, options: RigOptions =
       root.removeFromParent();
     },
   };
+  setLook(initialLook);
   return rig;
 }
