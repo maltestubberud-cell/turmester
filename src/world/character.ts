@@ -13,6 +13,8 @@ export interface CharacterRig {
   look: CharacterLook;
   setLook(look: CharacterLook): void;
   setName(name: string, options?: RigOptions): void;
+  /** Vertical offset above the ground while jumping (the blob shadow stays grounded). */
+  setAirborne(y: number): void;
   update(dt: number, anim: CharacterAnim): void;
   dispose(): void;
 }
@@ -370,6 +372,9 @@ export function createExplorer(initialLook: CharacterLook, options: RigOptions =
     look: initialLook,
     setLook,
     setName,
+    setAirborne(y: number) {
+      lift.position.y = y;
+    },
     update,
     dispose() {
       tagTexture?.dispose();
