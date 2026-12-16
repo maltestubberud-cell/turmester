@@ -14,6 +14,15 @@ function mapRoom(row) {
     questionStartedAt: row.question_started_at ?? null,
     hostPlayerId: row.host_player_id ?? null,
     scoringSource: row.scoring_source ?? null,
+    difficultyMode: row.difficulty_mode ?? 'adaptive',
+    currentDifficulty: row.current_difficulty ?? 'medium',
+    categoriesUsed: Array.isArray(row.categories_used) ? row.categories_used : [],
+    usedTitles: Array.isArray(row.used_titles) ? row.used_titles : [],
+    challengeLocation: row.challenge_location ?? 0,
+    lastRoundAverage: row.last_round_average ?? null,
+    ended: Boolean(row.ended),
+    finalWinner: row.final_winner ?? null,
+    endedAt: row.ended_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -29,6 +38,15 @@ function roomToRow(room) {
     question_started_at: room.questionStartedAt ?? null,
     host_player_id: room.hostPlayerId ?? null,
     scoring_source: room.scoringSource ?? null,
+    difficulty_mode: room.difficultyMode ?? 'adaptive',
+    current_difficulty: room.currentDifficulty ?? 'medium',
+    categories_used: room.categoriesUsed ?? [],
+    used_titles: room.usedTitles ?? [],
+    challenge_location: room.challengeLocation ?? 0,
+    last_round_average: room.lastRoundAverage ?? null,
+    ended: Boolean(room.ended),
+    final_winner: room.finalWinner ?? null,
+    ended_at: room.endedAt ?? null,
     created_at: room.createdAt ?? nowIso(),
     updated_at: room.updatedAt ?? nowIso(),
   };
@@ -44,6 +62,9 @@ function mapPlayer(row) {
     isHost: Boolean(row.is_host),
     score: row.score ?? 0,
     roundsPlayed: row.rounds_played ?? 0,
+    roundsWon: row.rounds_won ?? 0,
+    character: row.character ?? null,
+    collectibles: Array.isArray(row.collectibles) ? row.collectibles : [],
     joinedAt: row.joined_at,
   };
 }
@@ -57,6 +78,9 @@ function playerToRow(player) {
     is_host: Boolean(player.isHost),
     score: player.score ?? 0,
     rounds_played: player.roundsPlayed ?? 0,
+    rounds_won: player.roundsWon ?? 0,
+    character: player.character ?? null,
+    collectibles: player.collectibles ?? [],
     joined_at: player.joinedAt ?? nowIso(),
   };
 }
@@ -193,6 +217,15 @@ export function supabaseStore(client) {
       if (patch.question !== undefined) row.question = patch.question;
       if (patch.questionStartedAt !== undefined) row.question_started_at = patch.questionStartedAt;
       if (patch.scoringSource !== undefined) row.scoring_source = patch.scoringSource;
+      if (patch.difficultyMode !== undefined) row.difficulty_mode = patch.difficultyMode;
+      if (patch.currentDifficulty !== undefined) row.current_difficulty = patch.currentDifficulty;
+      if (patch.categoriesUsed !== undefined) row.categories_used = patch.categoriesUsed;
+      if (patch.usedTitles !== undefined) row.used_titles = patch.usedTitles;
+      if (patch.challengeLocation !== undefined) row.challenge_location = patch.challengeLocation;
+      if (patch.lastRoundAverage !== undefined) row.last_round_average = patch.lastRoundAverage;
+      if (patch.ended !== undefined) row.ended = patch.ended;
+      if (patch.finalWinner !== undefined) row.final_winner = patch.finalWinner;
+      if (patch.endedAt !== undefined) row.ended_at = patch.endedAt;
       const data = await unwrap(
         await table('turmester_rooms').update(row).eq('code', code).select('*').maybeSingle(),
         'Room update failed',
@@ -221,6 +254,9 @@ export function supabaseStore(client) {
       const row = {};
       if (patch.score !== undefined) row.score = patch.score;
       if (patch.roundsPlayed !== undefined) row.rounds_played = patch.roundsPlayed;
+      if (patch.roundsWon !== undefined) row.rounds_won = patch.roundsWon;
+      if (patch.character !== undefined) row.character = patch.character;
+      if (patch.collectibles !== undefined) row.collectibles = patch.collectibles;
       if (patch.name !== undefined) row.name = patch.name;
       const data = await unwrap(
         await table('turmester_players').update(row).eq('id', id).select('*').maybeSingle(),
