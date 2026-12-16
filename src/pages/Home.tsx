@@ -38,7 +38,7 @@ export default function Home() {
   useEffect(() => {
     let alive = true;
     api
-      .health()
+      .mode()
       .then((info) => {
         if (alive) setMode(info);
       })

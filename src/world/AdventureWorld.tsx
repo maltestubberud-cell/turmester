@@ -94,7 +94,7 @@ export function AdventureWorld({
 
   const selfKey = `${self.id}|${self.name}|${self.isHost}|${self.character.outfit}|${self.character.accessory}`;
   useEffect(() => {
-    sceneRef.current?.updateSelf(self);
+    sceneRef.current?.setSelf(self);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selfKey]);
 

@@ -215,7 +215,6 @@ export class WorldScene {
 
   // Scratch
   private cA = new THREE.Color();
-  private cB = new THREE.Color();
   private tmpV = new THREE.Vector3();
 
   // Timers
@@ -1018,7 +1017,7 @@ export class WorldScene {
     this.handlers = { ...this.handlers, ...next };
   }
 
-  updateSelf(player: ScenePlayer): void {
+  setSelf(player: ScenePlayer): void {
     if (player.id !== this.selfId) {
       this.selfId = player.id;
     }
@@ -1038,7 +1037,7 @@ export class WorldScene {
     const total = list.length;
     list.forEach((p, index) => {
       if (p.id === this.selfId) {
-        this.updateSelf(p);
+        this.setSelf(p);
         return;
       }
       seen.add(p.id);
@@ -1370,7 +1369,7 @@ export class WorldScene {
     return { x, z };
   }
 
-  private updateSelf(dt: number): void {
+  private stepSelf(dt: number): void {
     const { ix, iy, run } = this.inputVector();
     const fx = Math.sin(this.camYaw);
     const fz = Math.cos(this.camYaw);
@@ -1795,7 +1794,7 @@ export class WorldScene {
     }
     this.applyDaylight(this.phase);
 
-    this.updateSelf(dt);
+    this.stepSelf(dt);
     this.updateRemotePresence(dt);
     this.updateWorldAnimations(dt, t);
     this.updateCamera(dt);

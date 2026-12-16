@@ -154,7 +154,7 @@ function RoomExperience({
     roundRef.current = info.roundNumber;
     if (info.status === 'question') {
       setPanelOpen(true);
-      sfx.roundStart();
+      sfx.start();
     } else if (info.status === 'revealing') {
       sfx.reveal();
       if (isHostRef.current) setPanelOpen(true);
