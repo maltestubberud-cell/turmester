@@ -6,24 +6,28 @@ import { TopBar } from '../components/TopBar';
 import { ModeNotice } from '../components/RoomScaffold';
 
 const STEPS = [
-  { n: '01', title: 'Create a room', text: 'Type your name and get a 5-character room code in one tap.' },
-  { n: '02', title: 'Share the code', text: 'Friends join from their own phones — no download, no sign-up.' },
-  { n: '03', title: 'Answer the challenge', text: 'The AI game master invents a fresh outdoor challenge every round and scores each answer 0–100.' },
-  { n: '04', title: 'Climb the podium', text: 'Watch the live leaderboard shift and fire the next round whenever you are ready.' },
+  { n: '01', title: 'Create a room', text: 'Pick your name and difficulty, and get a 5-character room code in one tap.' },
+  { n: '02', title: 'Explore together', text: 'Friends join from their own phones and appear as animated explorers in the same 3D valley.' },
+  { n: '03', title: 'Meet the challenge', text: 'The AI game master invents a fresh outdoor challenge, lights a ring in the world and judges every answer 0–100.' },
+  { n: '04', title: 'Climb the podium', text: 'Watch the live leaderboard shift, unlock new looks and fire the next round whenever you are ready.' },
 ];
 
 const FEATURES = [
   {
     title: 'AI game master',
-    text: 'Navigation, weather reading, camp craft, survival riddles — every round is written on the spot and judged with fair 0–100 scores.',
+    text: 'Nature, geography, creativity and outdoor skills — every round is written on the spot, never repeated and adapts to how the room scores.',
   },
   {
-    title: 'Live leaderboard',
-    text: 'Scores update for every phone the moment answers are judged. Gold, silver and bronze go to the top three.',
+    title: '3D adventure world',
+    text: 'Forests, a lake, a river bridge, mountain trails and viewpoints. Control your explorer with a joystick or keyboard and see friends move in real time.',
   },
   {
-    title: 'Unlimited rounds',
-    text: 'There is no final question. Tap “Start next round” as long as your crew can keep up.',
+    title: 'Treasures & unlockables',
+    text: 'Collect hidden treasures for new outfits and accessories, and find every trail checkpoint while you explore.',
+  },
+  {
+    title: 'Live leaderboard & finale',
+    text: 'Scores sync to every phone the moment answers are judged. Gold, silver and bronze for the top three — and a celebration crowns the winner.',
   },
 ];
 
@@ -57,8 +61,8 @@ export default function Home() {
           </span>
           <h1 className="hero-title">TURMESTER</h1>
           <p className="hero-tagline">
-            The outdoor adventure quiz race for you and your friends — everyone on their own phone, one
-            live leaderboard.
+            A multiplayer 3D adventure quiz race for you and your friends — explore a living valley together on
+            your own phones, meet at glowing challenge rings, and climb one live leaderboard.
           </p>
           <div className="hero-actions">
             <Link to="/create" className="btn btn-primary btn-lg">

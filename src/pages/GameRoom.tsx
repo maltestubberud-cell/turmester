@@ -112,9 +112,10 @@ function RoomExperience({
   error: string | null;
   clearError: () => void;
 }) {
-  const { busy, startNext, submitAnswer, revealNow, endGame, updateCharacter, collectItem, sendPresence, presenceRef, join } =
+  const { busy, startNext, submitAnswer, revealNow, endGame, updateCharacter, collectItem, sendPresence, presenceRef } =
     room;
   const { room: info, you, players } = state;
+  void code;
   const navigate = useNavigate();
   const sceneRef = useRef<WorldScene | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
@@ -326,7 +327,7 @@ function RoomExperience({
 
       {/* Left column: minimap + location */}
       <aside className="play-left" aria-label="World info">
-        <Minimap sceneRef={sceneRef} />
+        <Minimap sceneRef={sceneRef} size={108} />
         <div className="world-chips">
           <span className="world-chip" data-testid="world-zone">
             📍 {zone}
@@ -484,9 +485,6 @@ function RoomExperience({
         <FinaleOverlay state={state} onBoard={() => setBoardOpen(true)} onHome={() => navigate('/')} />
       ) : null}
 
-      {/* Joining as an extra player from a second tab is handled by the Join screen; code kept for reference */}
-      <span hidden>{code}</span>
-      <span hidden>{typeof join}</span>
     </div>
   );
 }
