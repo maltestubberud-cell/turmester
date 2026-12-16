@@ -1,5 +1,6 @@
--- TURMESTER database schema (Supabase / PostgreSQL)
+-- TURMESTER database schema (Supabase / PostgreSQL) — v2 (3D adventure upgrade)
 -- Run this once in your connected Supabase project (SQL editor or the AppJet SQL review link).
+-- Safe to re-run: everything is idempotent.
 
 create extension if not exists pgcrypto;
 
@@ -29,9 +30,6 @@ create table if not exists public.turmester_players (
   joined_at timestamptz not null default now()
 );
 
-create index if not exists turmester_players_room_idx
-  on public.turmester_players (room_code);
-
 -- One answer per player per round, with the AI evaluation saved for progress/results.
 create table if not exists public.turmester_answers (
   id uuid primary key,
@@ -44,6 +42,24 @@ create table if not exists public.turmester_answers (
   submitted_at timestamptz not null default now(),
   unique (room_code, round_number, player_id)
 );
+
+-- v2: adaptive game master, final winner, 3D character customization + collectibles.
+alter table public.turmester_rooms add column if not exists difficulty_mode text not null default 'adaptive';
+alter table public.turmester_rooms add column if not exists current_difficulty text not null default 'medium';
+alter table public.turmester_rooms add column if not exists categories_used jsonb not null default '[]'::jsonb;
+alter table public.turmester_rooms add column if not exists used_titles jsonb not null default '[]'::jsonb;
+alter table public.turmester_rooms add column if not exists challenge_location integer not null default 0;
+alter table public.turmester_rooms add column if not exists last_round_average integer;
+alter table public.turmester_rooms add column if not exists ended boolean not null default false;
+alter table public.turmester_rooms add column if not exists ended_at timestamptz;
+alter table public.turmester_rooms add column if not exists final_winner jsonb;
+
+alter table public.turmester_players add column if not exists rounds_won integer not null default 0;
+alter table public.turmester_players add column if not exists character jsonb;
+alter table public.turmester_players add column if not exists collectibles jsonb not null default '[]'::jsonb;
+
+create index if not exists turmester_players_room_idx
+  on public.turmester_players (room_code);
 
 create index if not exists turmester_answers_round_idx
   on public.turmester_answers (room_code, round_number);
