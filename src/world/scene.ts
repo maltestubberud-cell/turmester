@@ -199,6 +199,7 @@ export class WorldScene {
   private sunLight!: THREE.DirectionalLight;
   private hemi!: THREE.HemisphereLight;
   private ambient!: THREE.AmbientLight;
+  private fillLight!: THREE.DirectionalLight;
   private fireLight: THREE.PointLight | null = null;
   private windowMats: THREE.MeshLambertMaterial[] = [];
   private flameMeshes: THREE.Mesh[] = [];
@@ -308,6 +309,11 @@ export class WorldScene {
     this.sunLight = new THREE.DirectionalLight(0xfff8e6, 2.3);
     this.sunLight.position.set(30, 70, 25);
     this.scene.add(this.sunLight);
+    // Cool sky fill from the opposite side so shaded slopes, character backs and
+    // tree canopies keep readable form instead of going flat.
+    this.fillLight = new THREE.DirectionalLight(0xb8e2ff, 0.42);
+    this.fillLight.position.set(-55, 38, -52);
+    this.scene.add(this.fillLight);
   }
 
   private buildTerrain(): void {
@@ -1789,6 +1795,7 @@ export class WorldScene {
     this.ambient.intensity = a.ambI + (b.ambI - a.ambI) * k;
     const night = a.night + (b.night - a.night) * k;
     this.currentNight = night;
+    this.fillLight.intensity = 0.16 + 0.34 * (1 - night);
     this.cA.setHex(0xffc46b);
     for (const m of this.windowMats) {
       m.emissiveIntensity = night * 1.3;
