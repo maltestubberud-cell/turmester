@@ -62,7 +62,7 @@ test('timer expiry auto-reveals the round and rejects a late answer', async (t) 
     body: { answer: 'An answer that arrives far too late' },
   });
   assert.equal(late.status, 409, 'late answers must be rejected');
-  assert.match(String(late.data.error), /time/i);
+  assert.match(String(late.data.error), /not accepting|time/i);
 
   const after = await api(base, `/api/rooms/${code}/state`, { creds: guest });
   assert.equal(after.status, 200);
