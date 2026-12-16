@@ -1,4 +1,12 @@
-import type { ModeInfo, RoomState } from './types';
+import type {
+  AccessoryId,
+  CharacterAnim,
+  ModeInfo,
+  OutfitId,
+  Presence,
+  RoomState,
+  YouView,
+} from './types';
 
 export class ApiError extends Error {
   status: number;
@@ -15,6 +23,24 @@ export interface Creds {
   token: string;
   name: string;
   code: string;
+}
+
+export interface RoomCredentialsResponse {
+  code: string;
+  playerId: string;
+  token: string;
+  state: RoomState;
+}
+
+export interface PresencePlayer {
+  id: string;
+  presence: Presence;
+}
+
+export interface PresenceResponse {
+  room: { status: string; roundNumber: number; ended: boolean; challengeLocation: number };
+  players: PresencePlayer[];
+  serverTime: number;
 }
 
 const credsKey = (code: string) => `turmester.player.${code.trim().toUpperCase()}`;
@@ -96,28 +122,18 @@ function authHeaders(creds: Creds): Record<string, string> {
 }
 
 function jsonHeaders(creds?: Creds): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    ...(creds ? authHeaders(creds) : {}),
-  };
+  return { 'content-type': 'application/json', ...(creds ? authHeaders(creds) : {}) };
 }
 
-export interface RoomCredentialsResponse {
-  code: string;
-  playerId: string;
-  token: string;
-  state: RoomState;
-}
-
-const roomPath = (code: string) => `/api/rooms/${encodeURIComponent(code.toUpperCase())}`;
+const roomPath = (code: string) => `/api/rooms/${encodeURIComponent(code.trim().toUpperCase())}`;
 
 export const api = {
-  health: () => request<ModeInfo>('/api/health'),
-  createRoom: (name: string) =>
+  mode: () => request<ModeInfo>('/api/health'),
+  createRoom: (name: string, difficultyMode = 'adaptive') =>
     request<RoomCredentialsResponse>('/api/rooms', {
       method: 'POST',
       headers: jsonHeaders(),
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, difficultyMode }),
     }),
   joinRoom: (code: string, name: string) =>
     request<RoomCredentialsResponse>(`${roomPath(code)}/join`, {
@@ -145,5 +161,39 @@ export const api = {
     request<RoomState>(`${roomPath(creds.code)}/reveal`, {
       method: 'POST',
       headers: authHeaders(creds),
+    }),
+  endGame: (creds: Creds) =>
+    request<RoomState>(`${roomPath(creds.code)}/end`, {
+      method: 'POST',
+      headers: authHeaders(creds),
+    }),
+  setCharacter: (creds: Creds, outfit: OutfitId, accessory: AccessoryId) =>
+    request<RoomState>(`${roomPath(creds.code)}/character`, {
+      method: 'POST',
+      headers: jsonHeaders(creds),
+      body: JSON.stringify({ outfit, accessory }),
+    }),
+  collect: (creds: Creds, itemId: string) =>
+    request<RoomState & { collected: string; newlyEarned: boolean; you: YouView }>(
+      `${roomPath(creds.code)}/collect`,
+      {
+        method: 'POST',
+        headers: jsonHeaders(creds),
+        body: JSON.stringify({ itemId }),
+      },
+    ),
+  sendPresence: (
+    creds: Creds,
+    body: { x: number; y: number; z: number; heading: number; anim: CharacterAnim },
+  ) =>
+    request<PresenceResponse>(`${roomPath(creds.code)}/presence`, {
+      method: 'POST',
+      headers: jsonHeaders(creds),
+      body: JSON.stringify(body),
+    }),
+  getPresence: (creds: Creds) =>
+    request<PresenceResponse>(`${roomPath(creds.code)}/presence`, {
+      headers: authHeaders(creds),
+      cache: 'no-store',
     }),
 };
