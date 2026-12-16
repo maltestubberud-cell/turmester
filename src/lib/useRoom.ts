@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { api, loadCreds, saveCreds, type Creds } from './api';
+import { api, clearCreds, loadCreds, saveCreds, type Creds } from './api';
 import type { AccessoryId, CharacterAnim, OutfitId, Presence, RoomState, YouView } from './types';
 
 const POLL_MS = 1400;
@@ -38,6 +38,8 @@ export interface UseRoom {
   sendPresence: (sample: PresenceSample) => void;
   refresh: () => Promise<void>;
   clearError: () => void;
+  /** Forget stored credentials for this room (rejoin fresh or leave a dead room). */
+  leave: () => void;
 }
 
 /**
@@ -286,6 +288,18 @@ export function useRoom(rawCode: string): UseRoom {
 
   const clearError = useCallback(() => setError(null), []);
 
+  // Drop stale credentials (room ended, server restarted) so the player is never trapped on the
+  // unavailable screen — they land on the join form and can rejoin fresh or pick another room.
+  const leave = useCallback(() => {
+    const current = credsRef.current;
+    if (current) clearCreds(current.code);
+    setCreds(null);
+    setState(null);
+    setError(null);
+    setBusy(null);
+    setLoading(false);
+  }, []);
+
   return {
     code,
     creds,
@@ -304,6 +318,7 @@ export function useRoom(rawCode: string): UseRoom {
     sendPresence,
     refresh,
     clearError,
+    leave,
   };
 }
 

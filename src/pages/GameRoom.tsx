@@ -25,7 +25,7 @@ export default function GameRoom() {
   const params = useParams<{ code: string }>();
   const code = (params.code ?? '').toUpperCase();
   const room = useRoom(code);
-  const { creds, state, loading, error, busy, join, refresh, clearError } = room;
+  const { creds, state, loading, error, busy, join, refresh, clearError, leave } = room;
 
   if (!creds) {
     return (
@@ -52,6 +52,9 @@ export default function GameRoom() {
     return (
       <RoomScaffold code={code} heading="Room unavailable">
         <ErrorPanel message={error ?? 'We could not load this room.'} onRetry={() => refresh()} />
+        <button type="button" className="btn btn-secondary" data-testid="rejoin-fresh" onClick={leave}>
+          Rejoin with a new player name
+        </button>
       </RoomScaffold>
     );
   }
@@ -716,7 +719,7 @@ function QuestionView({
         /* ignore */
       }
       setDraft('');
-      sfx.score(myAnswer?.score ?? 70);
+      sfx.submit();
     }
   }
 
