@@ -342,27 +342,52 @@ export class WorldScene {
   }
 
   private buildWater(): void {
-    const seg = this.lowPower ? 16 : 28;
+    const seg = this.lowPower ? 22 : 36;
     const geo = new THREE.PlaneGeometry(300, 320, seg, seg);
     geo.rotateX(-Math.PI / 2);
+    const WATER_Z = -13;
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const base = new Float32Array(pos.count * 3);
+    const colors = new Float32Array(pos.count * 3);
+    const shallow = new THREE.Color(0x63d8cf);
+    const mid = new THREE.Color(0x2496c4);
+    const deep = new THREE.Color(0x0f4d86);
+    const foam = new THREE.Color(0xecfbf6);
+    const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
-      base[i * 3] = pos.getX(i);
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      base[i * 3] = x;
       base[i * 3 + 1] = pos.getY(i);
-      base[i * 3 + 2] = pos.getZ(i);
+      base[i * 3 + 2] = z;
+      // Depth-based gradient: pale turquoise shallows → deep blue beds, with a bright foam
+      // band where the waterline meets the shore of the lake and river.
+      const depth = Math.max(0, M.WORLD.waterLevel - M.terrainHeight(x, z + WATER_Z));
+      if (depth < 0.7) {
+        c.lerpColors(foam, shallow, M.clamp(depth / 0.7, 0, 1));
+        c.lerp(foam, 0.35 * (1 - depth / 0.7));
+      } else if (depth < 2.2) {
+        c.lerpColors(shallow, mid, (depth - 0.7) / 1.5);
+      } else {
+        c.lerpColors(mid, deep, M.clamp((depth - 2.2) / 2.4, 0, 1));
+      }
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
     }
     this.waterBase = base;
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     const mat = new THREE.MeshPhongMaterial({
-      color: 0x2a8fb8,
-      specular: 0xcdeeff,
-      shininess: 90,
+      color: 0xffffff,
+      vertexColors: true,
+      specular: 0xbfe9ff,
+      shininess: 110,
       transparent: true,
-      opacity: 0.86,
+      opacity: 0.9,
       flatShading: true,
     });
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(0, M.WORLD.waterLevel - 0.15, -13);
+    mesh.position.set(0, M.WORLD.waterLevel - 0.15, WATER_Z);
     mesh.renderOrder = 1;
     this.waterMesh = mesh;
     this.scene.add(mesh);
