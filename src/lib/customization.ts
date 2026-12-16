@@ -47,7 +47,7 @@ export const COLLECTIBLES: CollectibleDef[] = [
   { id: 'c8', name: 'Golden Leaf', icon: '🍁', x: 27, z: -68, area: 'Mountain pass' },
   { id: 'c9', name: 'Summit Star', icon: '⭐', x: 45, z: -34, area: 'Summit peak' },
   { id: 'c10', name: 'Camp Ember', icon: '🔥', x: -8, z: 8, area: 'Campsite' },
-  { id: 'c11', name: 'Hawk Egg', icon: '🥚', x: 19, z: -45, area: 'Ridge viewpoint' },
+  { id: 'c11', name: 'Hawk Egg', icon: '🥚', x: 16, z: -34, area: 'Ridge viewpoint' },
   { id: 'c12', name: 'Harbor Pearl', icon: '🐚', x: -31, z: -42, area: 'Cove lookout' },
 ];
 
