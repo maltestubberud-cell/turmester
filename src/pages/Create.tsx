@@ -2,11 +2,13 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, saveCreds } from '../lib/api';
 import { loadProfileName, saveProfileName } from '../lib/profile';
+import { DIFFICULTY_MODES } from '../lib/customization';
 import { TopBar } from '../components/TopBar';
 
 export default function Create() {
   const navigate = useNavigate();
   const [name, setName] = useState(() => loadProfileName());
+  const [difficulty, setDifficulty] = useState('adaptive');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +22,7 @@ export default function Create() {
     setBusy(true);
     setError(null);
     try {
-      const result = await api.createRoom(trimmed);
+      const result = await api.createRoom(trimmed, difficulty);
       saveProfileName(trimmed);
       saveCreds({ playerId: result.playerId, token: result.token, name: trimmed, code: result.code });
       navigate(`/room/${result.code}`);
@@ -58,7 +60,30 @@ export default function Create() {
             autoComplete="nickname"
             autoFocus
           />
-          <p className="field-hint">This is the name everyone sees on the live leaderboard.</p>
+          <p className="field-hint">This is the name everyone sees above their explorer and on the live leaderboard.</p>
+
+          <span className="field-label">Game master difficulty</span>
+          <div className="difficulty-grid" role="radiogroup" aria-label="Difficulty mode">
+            {DIFFICULTY_MODES.map((mode) => {
+              const active = difficulty === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={`difficulty-card${active ? ' is-selected' : ''}`}
+                  onClick={() => setDifficulty(mode.id)}
+                >
+                  <strong>{mode.name}</strong>
+                  <span>{mode.blurb}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="field-hint">
+            Adaptive watches how the room scores each round and scales the next challenge up or down automatically.
+          </p>
           {error ? (
             <p className="form-error" role="alert">
               {error}
@@ -72,11 +97,12 @@ export default function Create() {
         <section className="card info-card">
           <h2>What happens next</h2>
           <ul className="check-list">
-            <li>You land in the waiting room with your room code ready to share.</li>
-            <li>Friends tap “Join with a code” and type it in with their own name.</li>
-            <li>You start the round — the AI game master writes the first challenge.</li>
-            <li>Everyone answers, scores 0–100 land, and the podium updates live.</li>
-            <li>Hit “Start next round” and keep going as long as you like.</li>
+            <li>You land in a shared 3D valley with a room code ready to share — explore while friends join.</li>
+            <li>Friends tap “Join with a code”, enter it with their own name, and appear as explorers beside you.</li>
+            <li>You start the round — the AI game master writes a unique challenge and lights a meeting ring in the world.</li>
+            <li>Everyone types answers, the AI judges all of them 0–100 with feedback, and the podium updates live.</li>
+            <li>Walk the trails for checkpoints and hidden treasures that unlock outfits and accessories.</li>
+            <li>Hit “Start next round” for unlimited rounds, then end the game to crown the winner.</li>
           </ul>
         </section>
 

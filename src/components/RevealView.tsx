@@ -30,10 +30,14 @@ export function RevealView({
   state,
   busy,
   onNext,
+  onEnd,
+  onCustomize,
 }: {
   state: RoomState;
   busy: string | null;
   onNext: () => Promise<boolean>;
+  onEnd?: () => Promise<boolean>;
+  onCustomize?: () => void;
 }) {
   const { room, you, reveal, leaderboard, myAnswer } = state;
   const answers = reveal?.answers ?? [];
@@ -116,6 +120,21 @@ export function RevealView({
         <Podium leaders={podiumCut} highlightId={youId} showConfetti />
       </section>
 
+      <section className="card">
+        <div className="card-head">
+          <h2>Your explorer</h2>
+          <span className="pill pill--ok">{me ? me.score : 0} pts</span>
+        </div>
+        <p className="muted small">
+          New looks unlock as you win rounds, climb the leaderboard and find hidden treasures in the world.
+        </p>
+        {onCustomize ? (
+          <button type="button" className="btn btn-secondary btn-block" onClick={onCustomize}>
+            🎒 Customize your explorer
+          </button>
+        ) : null}
+      </section>
+
       <section className="card card--cta">
         {you?.isHost ? (
           <>
@@ -126,9 +145,21 @@ export function RevealView({
               className="btn btn-primary btn-lg btn-block"
               onClick={() => onNext()}
               disabled={busy === 'next'}
+              data-testid="next-round"
             >
               {busy === 'next' ? 'Game master is writing…' : `Start next round (${nextRound})`}
             </button>
+            {onEnd ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-block btn-end-game"
+                onClick={() => onEnd()}
+                disabled={busy === 'end'}
+                data-testid="end-game"
+              >
+                {busy === 'end' ? 'Crowning the winner…' : 'End game & crown the winner'}
+              </button>
+            ) : null}
           </>
         ) : (
           <>
