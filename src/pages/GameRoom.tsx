@@ -996,8 +996,9 @@ function FinaleOverlay({
         <h2 className="finale-title">🏆 {winner?.name ?? 'Winner'} wins TURMESTER!</h2>
         {winner ? (
           <p className="finale-sub">
-            {winner.score} points · {winner.roundsWon} rounds won · {winner.roundsPlayed} rounds played by{' '}
-            {winner.players} explorers
+            {winner.score} points · {winner.roundsWon} {winner.roundsWon === 1 ? 'round' : 'rounds'} won ·{' '}
+            {winner.roundsPlayed} {winner.roundsPlayed === 1 ? 'round' : 'rounds'} played · {winner.players}{' '}
+            {winner.players === 1 ? 'explorer' : 'explorers'}
           </p>
         ) : null}
         <div className="podium-wrap">
