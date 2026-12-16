@@ -198,8 +198,8 @@ code {
   top: 0;
   z-index: 30;
   padding-top: var(--safe-top);
-  background: linear-gradient(180deg, rgba(4, 21, 14, 0.92), rgba(4, 21, 14, 0.72));
-  backdrop-filter: blur(14px);
+  background: linear-gradient(180deg, rgba(4, 21, 14, 0.985), rgba(4, 21, 14, 0.94));
+  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(134, 242, 125, 0.1);
 }
