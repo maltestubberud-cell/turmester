@@ -10,7 +10,7 @@ async function startTestApp() {
   const { store, warnings } = await createStore({});
   const ai = createAI({});
   const app = createApp({ store, ai, storeWarnings: warnings });
-  const server = app.listen(0, '127.0.0.1');
+  const server = app.listen(0, '0.0.0.0');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${server.address().port}`;
   return { server, base, store, ai };
