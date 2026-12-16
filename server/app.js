@@ -226,29 +226,54 @@ export function createApp({ store, ai, storeWarnings = [] }) {
       }
     }
 
+    // Every player who was in the room when the round closed gets a scored result; submitters get their
+    // AI score/feedback, others get a zero so the round summary and rounds-played stay consistent.
+    const roundScores = [];
+    const scoreByPlayer = new Map();
+    let best = -1;
     for (const player of players) {
       const answerRow = answerByPlayer.get(player.id);
-      if (!answerRow) continue;
-      const evaluation = evaluationByPlayer.get(player.id) || {
-        score: 0,
-        feedback: 'No evaluation was returned for this answer.',
-      };
-      const score = clampScore(evaluation.score);
-      const feedback =
-        String(evaluation.feedback ?? '')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 240) || 'Scored by the game master.';
-      await store.updateAnswer(answerRow.id, { score, feedback });
+      let score = 0;
+      if (answerRow) {
+        const evaluation = evaluationByPlayer.get(player.id) || {
+          score: 0,
+          feedback: 'No evaluation was returned for this answer.',
+        };
+        score = clampScore(evaluation.score);
+        const feedback =
+          String(evaluation.feedback ?? '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 240) || 'Scored by the game master.';
+        await store.updateAnswer(answerRow.id, { score, feedback });
+        roundScores.push(score);
+        if (score > best) best = score;
+      }
+      scoreByPlayer.set(player.id, score);
       await store.updatePlayer(player.id, {
         score: (player.score || 0) + score,
         roundsPlayed: (player.roundsPlayed || 0) + 1,
       });
     }
 
+    // Round winners: submitters tied for the best score (only when somebody scored above zero).
+    if (best > 0) {
+      for (const player of players) {
+        if (!answerByPlayer.has(player.id)) continue;
+        if (scoreByPlayer.get(player.id) !== best) continue;
+        const fresh = await store.getPlayer(player.id);
+        await store.updatePlayer(player.id, { roundsWon: (fresh?.roundsWon || 0) + 1 });
+      }
+    }
+
+    const lastRoundAverage = roundScores.length
+      ? Math.round(roundScores.reduce((sum, value) => sum + value, 0) / roundScores.length)
+      : null;
+
     await store.updateRoom(room.code, {
       status: 'revealing',
       scoringSource,
+      lastRoundAverage,
       updatedAt: new Date().toISOString(),
     });
   }
@@ -260,22 +285,47 @@ export function createApp({ store, ai, storeWarnings = [] }) {
     const answerByPlayer = new Map(answers.map((answer) => [answer.playerId, answer]));
     const revealing = room.status === 'revealing';
 
-    const publicPlayers = players.map((player) => ({
-      id: player.id,
-      name: player.name,
-      score: player.score,
-      roundsPlayed: player.roundsPlayed,
-      isHost: player.id === room.hostPlayerId,
-      answered: answerByPlayer.has(player.id),
-    }));
+    const publicPlayers = players.map((player, index) => {
+      const presence = readPresence(room.code, player, index, players.length);
+      const unlocked = computeUnlocked(player);
+      const character = normalizeCharacter(player.character, unlocked);
+      return {
+        id: player.id,
+        name: player.name,
+        score: player.score,
+        roundsPlayed: player.roundsPlayed,
+        roundsWon: player.roundsWon || 0,
+        isHost: player.id === room.hostPlayerId,
+        answered: answerByPlayer.has(player.id),
+        character,
+        collectibles: Array.isArray(player.collectibles) ? player.collectibles : [],
+        unlocked,
+        presence,
+      };
+    });
 
     const leaderboard = [...publicPlayers].sort(
       (a, b) =>
-        b.score - a.score || b.roundsPlayed - a.roundsPlayed || a.name.localeCompare(b.name),
+        b.score - a.score ||
+        b.roundsWon - a.roundsWon ||
+        b.roundsPlayed - a.roundsPlayed ||
+        a.name.localeCompare(b.name),
     );
+    leaderboard.forEach((player, index) => {
+      player.rank = index + 1;
+    });
 
     const me = viewer ? players.find((player) => player.id === viewer.id) : null;
     const myRow = viewer ? answerByPlayer.get(viewer.id) : null;
+    const mePublic = me ? publicPlayers.find((player) => player.id === me.id) : null;
+
+    const topScore = answers.reduce((max, row) => Math.max(max, clampScore(row.score ?? 0)), 0);
+    const winners =
+      topScore > 0
+        ? answers
+            .filter((row) => clampScore(row.score ?? 0) === topScore)
+            .map((row) => row.playerId)
+        : [];
 
     return {
       room: roomView(room),
@@ -286,7 +336,13 @@ export function createApp({ store, ai, storeWarnings = [] }) {
             isHost: me.id === room.hostPlayerId,
             score: me.score,
             roundsPlayed: me.roundsPlayed,
+            roundsWon: me.roundsWon || 0,
             answered: Boolean(myRow),
+            character: mePublic.character,
+            collectibles: mePublic.collectibles,
+            unlocked: mePublic.unlocked,
+            presence: mePublic.presence,
+            rank: mePublic.rank,
           }
         : null,
       players: publicPlayers,
@@ -302,6 +358,14 @@ export function createApp({ store, ai, storeWarnings = [] }) {
         ? {
             roundNumber: room.roundNumber,
             scoringSource: room.scoringSource || 'unknown',
+            winners,
+            category: room.question?.category || room.category || null,
+            difficulty: room.question?.difficulty || null,
+            guidance: room.question?.guidance || null,
+            nextDifficulty:
+              room.difficultyMode === 'adaptive'
+                ? nextDifficultyFor(room.currentDifficulty || 'medium', room.lastRoundAverage ?? null)
+                : room.difficultyMode || 'medium',
             answers: players
               .map((player) => {
                 const row = answerByPlayer.get(player.id);
@@ -313,6 +377,7 @@ export function createApp({ store, ai, storeWarnings = [] }) {
                   feedback: row
                     ? row.feedback || 'Scored by the game master.'
                     : 'No answer was submitted this round.',
+                  winner: Boolean(row) && winners.includes(player.id),
                 };
               })
               .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)),
@@ -462,11 +527,24 @@ export function createApp({ store, ai, storeWarnings = [] }) {
     const updated = await withLock(code, async () => {
       const fresh = await store.getRoom(code);
       if (!fresh) throw new HttpError(404, 'Room not found.');
+      if (fresh.ended) {
+        throw new HttpError(409, 'This game has ended. Create a new room to play again.');
+      }
       if (fresh.status === 'question') throw new HttpError(409, 'A round is already in progress.');
       const roundNumber = fresh.roundNumber + 1;
+      const modePref = fresh.difficultyMode || 'adaptive';
+      const difficulty =
+        modePref === 'adaptive'
+          ? nextDifficultyFor(fresh.currentDifficulty || 'medium', fresh.lastRoundAverage ?? null)
+          : modePref;
+      const category = pickCategory(fresh.categoriesUsed || []);
+      const avoidTitles = (fresh.usedTitles || []).slice(-12);
       const challenge = await ai.generateChallenge({
         roundNumber,
         previousTitle: fresh.question?.title || null,
+        avoidTitles,
+        category,
+        difficulty,
       });
       await store.updateRoom(code, {
         status: 'question',
@@ -475,6 +553,10 @@ export function createApp({ store, ai, storeWarnings = [] }) {
         question: challenge,
         questionStartedAt: new Date().toISOString(),
         scoringSource: null,
+        currentDifficulty: difficulty,
+        categoriesUsed: [...(fresh.categoriesUsed || []), challenge.category],
+        usedTitles: [...(fresh.usedTitles || []), challenge.title].slice(-40),
+        challengeLocation: locationForRound(roundNumber),
         updatedAt: new Date().toISOString(),
       });
       return store.getRoom(code);
