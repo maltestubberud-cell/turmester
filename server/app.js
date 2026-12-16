@@ -3,6 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import {
+  ACCESSORIES,
+  COLLECTIBLE_IDS,
+  DIFFICULTY_MODES,
+  DIFFICULTIES,
+  computeUnlocked,
+  defaultCharacter,
+  locationForRound,
+  nextDifficultyFor,
+  normalizeCharacter,
+  pickCategory,
+  spawnPosition,
+} from './catalog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -44,6 +57,16 @@ function clampScore(value) {
   return Math.max(0, Math.min(100, Math.round(number)));
 }
 
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.max(min, Math.min(max, number));
+}
+
+function round3(value) {
+  return Math.round(value * 1000) / 1000;
+}
+
 /** Serializes state transitions per room so double clicks cannot start or reveal a round twice. */
 const chains = new Map();
 function withLock(key, fn) {
@@ -73,6 +96,53 @@ export function createApp({ store, ai, storeWarnings = [] }) {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
 
+  // Ephemeral world presence (character position/heading/animation) — in-memory, short TTL.
+  const presences = new Map();
+  const PRESENCE_TTL_MS = 45000;
+  const PRESENCE_ANIMS = new Set(['idle', 'walk', 'run', 'jump']);
+
+  function presenceMap(code) {
+    let map = presences.get(code);
+    if (!map) {
+      map = new Map();
+      presences.set(code, map);
+    }
+    return map;
+  }
+
+  function readPresence(code, player, index, total) {
+    const entry = presenceMap(code).get(player.id);
+    if (entry && Date.now() - entry.at < PRESENCE_TTL_MS) {
+      return {
+        x: entry.x,
+        y: entry.y,
+        z: entry.z,
+        heading: entry.heading,
+        anim: entry.anim,
+        online: true,
+        at: entry.at,
+      };
+    }
+    const spawn = spawnPosition(index, total);
+    return { ...spawn, heading: 0, anim: 'idle', online: false, at: null };
+  }
+
+  async function presencePayload(room, players) {
+    return {
+      room: {
+        status: room.status,
+        roundNumber: room.roundNumber,
+        ended: Boolean(room.ended),
+        challengeLocation: room.challengeLocation ?? 0,
+      },
+      players: players.map((player, index) => ({
+        id: player.id,
+        presence: readPresence(room.code, player, index, players.length),
+      })),
+      serverTime: Date.now(),
+    };
+  }
+
   const mode = () => ({
     ai: Boolean(ai.enabled),
     aiModel: ai.enabled ? ai.model : null,
@@ -97,6 +167,12 @@ export function createApp({ store, ai, storeWarnings = [] }) {
       question: room.status === 'lobby' ? null : room.question,
       questionStartedAt: room.status === 'question' ? room.questionStartedAt : null,
       scoringSource: room.scoringSource,
+      difficultyMode: room.difficultyMode || 'adaptive',
+      currentDifficulty: room.currentDifficulty || 'medium',
+      challengeLocation: room.challengeLocation ?? 0,
+      ended: Boolean(room.ended),
+      endedAt: room.endedAt ?? null,
+      finalWinner: room.finalWinner ?? null,
       createdAt: room.createdAt,
     };
   }
@@ -265,6 +341,9 @@ export function createApp({ store, ai, storeWarnings = [] }) {
 
   app.post('/api/rooms', async (req, res) => {
     const name = cleanName(req.body?.name);
+    const requestedMode = DIFFICULTY_MODES.includes(req.body?.difficultyMode)
+      ? req.body.difficultyMode
+      : 'adaptive';
     const created = await withLock('__new_room__', async () => {
       let code = null;
       for (let attempt = 0; attempt < 10; attempt += 1) {
@@ -286,6 +365,9 @@ export function createApp({ store, ai, storeWarnings = [] }) {
         isHost: true,
         score: 0,
         roundsPlayed: 0,
+        roundsWon: 0,
+        character: defaultCharacter(),
+        collectibles: [],
         joinedAt: now,
       };
       const room = {
@@ -297,6 +379,15 @@ export function createApp({ store, ai, storeWarnings = [] }) {
         questionStartedAt: null,
         hostPlayerId: host.id,
         scoringSource: null,
+        difficultyMode: requestedMode,
+        currentDifficulty: requestedMode === 'adaptive' ? 'medium' : requestedMode,
+        categoriesUsed: [],
+        usedTitles: [],
+        challengeLocation: 0,
+        lastRoundAverage: null,
+        ended: false,
+        endedAt: null,
+        finalWinner: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -319,6 +410,7 @@ export function createApp({ store, ai, storeWarnings = [] }) {
     const joined = await withLock(code, async () => {
       const room = await store.getRoom(code);
       if (!room) throw new HttpError(404, 'Room not found. Check the code and try again.');
+      if (room.ended) throw new HttpError(409, 'This game has already ended.');
       const players = await store.listPlayers(code);
       if (players.length >= MAX_PLAYERS) {
         throw new HttpError(409, `This room is full (${MAX_PLAYERS} players max).`);
@@ -334,6 +426,9 @@ export function createApp({ store, ai, storeWarnings = [] }) {
         isHost: false,
         score: 0,
         roundsPlayed: 0,
+        roundsWon: 0,
+        character: defaultCharacter(),
+        collectibles: [],
         joinedAt: new Date().toISOString(),
       };
       await store.addPlayer(player);
@@ -399,6 +494,7 @@ export function createApp({ store, ai, storeWarnings = [] }) {
     const updated = await withLock(code, async () => {
       const fresh = await store.getRoom(code);
       if (!fresh) throw new HttpError(404, 'Room not found.');
+      if (fresh.ended) throw new HttpError(409, 'This game has ended.');
       if (fresh.status !== 'question') {
         throw new HttpError(409, 'This round is not accepting answers right now.');
       }
@@ -432,6 +528,134 @@ export function createApp({ store, ai, storeWarnings = [] }) {
     });
 
     res.json(await buildState(updated, host));
+  });
+
+  app.post('/api/rooms/:code/end', async (req, res) => {
+    const code = normalizeCode(req.params.code);
+    const room = await store.getRoom(code);
+    if (!room) throw new HttpError(404, 'Room not found.');
+    await requireHost(req, room);
+
+    await withLock(code, async () => {
+      const fresh = await store.getRoom(code);
+      if (!fresh) throw new HttpError(404, 'Room not found.');
+      if (fresh.ended) return;
+      if (fresh.status === 'question') await revealLocked(fresh);
+      const current = await store.getRoom(code);
+      const players = await store.listPlayers(code);
+      const ranked = [...players].sort(
+        (a, b) =>
+          b.score - a.score ||
+          (b.roundsWon || 0) - (a.roundsWon || 0) ||
+          a.name.localeCompare(b.name),
+      );
+      const top = ranked[0];
+      const finalWinner = top
+        ? {
+            playerId: top.id,
+            name: top.name,
+            score: top.score,
+            roundsWon: top.roundsWon || 0,
+            players: players.length,
+            roundsPlayed: current.roundNumber,
+          }
+        : null;
+      await store.updateRoom(code, {
+        ended: true,
+        endedAt: new Date().toISOString(),
+        finalWinner,
+        updatedAt: new Date().toISOString(),
+      });
+    });
+
+    const updated = await store.getRoom(code);
+    const viewer = await requirePlayer(req, updated);
+    res.json(await buildState(updated, viewer));
+  });
+
+  app.post('/api/rooms/:code/character', async (req, res) => {
+    const code = normalizeCode(req.params.code);
+    const room = await store.getRoom(code);
+    if (!room) throw new HttpError(404, 'Room not found.');
+    const player = await requirePlayer(req, room);
+    const unlocked = computeUnlocked(player);
+    const current = normalizeCharacter(player.character, unlocked);
+    const outfit = req.body?.outfit ?? current.outfit;
+    const accessory = req.body?.accessory ?? current.accessory;
+    if (!unlocked.outfits.includes(outfit)) {
+      throw new HttpError(403, 'That outfit is still locked. Win rounds or score points to unlock it.');
+    }
+    if (accessory !== 'none' && !unlocked.accessories.includes(accessory)) {
+      throw new HttpError(403, 'That accessory is still locked. Win rounds or collect hidden treasures to unlock it.');
+    }
+    if (accessory !== 'none' && !ACCESSORIES.includes(accessory)) {
+      throw new HttpError(400, 'Unknown accessory.');
+    }
+    const updated = await store.updatePlayer(player.id, {
+      character: { outfit, accessory },
+    });
+    res.json(await buildState(room, updated));
+  });
+
+  app.post('/api/rooms/:code/collect', async (req, res) => {
+    const code = normalizeCode(req.params.code);
+    const room = await store.getRoom(code);
+    if (!room) throw new HttpError(404, 'Room not found.');
+    await requirePlayer(req, room);
+    const itemId = String(req.body?.itemId ?? '');
+    if (!COLLECTIBLE_IDS.includes(itemId)) throw new HttpError(400, 'Unknown collectible.');
+
+    let newlyEarned = false;
+    const updated = await withLock(code, async () => {
+      const fresh = await store.getRoom(code);
+      if (!fresh) throw new HttpError(404, 'Room not found.');
+      const player = await requirePlayer(req, fresh);
+      const current = Array.isArray(player.collectibles) ? player.collectibles : [];
+      if (!current.includes(itemId)) {
+        newlyEarned = true;
+        await store.updatePlayer(player.id, {
+          collectibles: [...current, itemId].slice(0, COLLECTIBLE_IDS.length),
+        });
+      }
+      return store.getRoom(code);
+    });
+
+    const viewer = await requirePlayer(req, updated);
+    res.json({ ...(await buildState(updated, viewer)), collected: itemId, newlyEarned });
+  });
+
+  app.get('/api/rooms/:code/presence', async (req, res) => {
+    const code = normalizeCode(req.params.code);
+    const room = await store.getRoom(code);
+    if (!room) throw new HttpError(404, 'Room not found.');
+    await requirePlayer(req, room);
+    const players = await store.listPlayers(code);
+    res.json(await presencePayload(room, players));
+  });
+
+  app.post('/api/rooms/:code/presence', async (req, res) => {
+    const code = normalizeCode(req.params.code);
+    const room = await store.getRoom(code);
+    if (!room) throw new HttpError(404, 'Room not found.');
+    const player = await requirePlayer(req, room);
+    const body = req.body || {};
+    const x = clampNumber(body.x, -140, 140, 0);
+    const y = clampNumber(body.y, -15, 90, 0);
+    const z = clampNumber(body.z, -140, 140, 0);
+    let heading = Number(body.heading);
+    if (!Number.isFinite(heading)) heading = 0;
+    heading = Math.atan2(Math.sin(heading), Math.cos(heading));
+    const anim = PRESENCE_ANIMS.has(body.anim) ? body.anim : 'idle';
+    presenceMap(code).set(player.id, {
+      x: round3(x),
+      y: round3(y),
+      z: round3(z),
+      heading: round3(heading),
+      anim,
+      at: Date.now(),
+    });
+    const players = await store.listPlayers(code);
+    res.json(await presencePayload(room, players));
   });
 
   app.use('/api', (req, res) => {
