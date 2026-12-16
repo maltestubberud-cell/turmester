@@ -69,7 +69,7 @@ function LeaderboardBody({
               return (
                 <li
                   key={player.id}
-                  className={`leader-row leader-row--tier${rank <= 3 ? ` leader-row--${rank}` : ''}${
+                  className={`leader-row${rank <= 3 ? ` leader-row--${rank}` : ''}${
                     player.id === youId ? ' is-you' : ''
                   }`}
                 >
