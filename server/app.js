@@ -520,6 +520,7 @@ export function createApp({ store, ai, storeWarnings = [] }) {
 
   app.post('/api/rooms/:code/rounds/next', async (req, res) => {
     const code = normalizeCode(req.params.code);
+    await maybeExpire(code);
     const room = await store.getRoom(code);
     if (!room) throw new HttpError(404, 'Room not found.');
     const host = await requireHost(req, room);
@@ -567,18 +568,28 @@ export function createApp({ store, ai, storeWarnings = [] }) {
 
   app.post('/api/rooms/:code/answer', async (req, res) => {
     const code = normalizeCode(req.params.code);
+    await maybeExpire(code);
     const room = await store.getRoom(code);
     if (!room) throw new HttpError(404, 'Room not found.');
     await requirePlayer(req, room);
     const answer = String(req.body?.answer ?? '').trim().slice(0, MAX_ANSWER_LENGTH);
     if (!answer) throw new HttpError(400, 'Write an answer before submitting.');
 
+    let late = false;
     const updated = await withLock(code, async () => {
       const fresh = await store.getRoom(code);
       if (!fresh) throw new HttpError(404, 'Room not found.');
       if (fresh.ended) throw new HttpError(409, 'This game has ended.');
       if (fresh.status !== 'question') {
         throw new HttpError(409, 'This round is not accepting answers right now.');
+      }
+      // Timer check inside the lock: a late answer must never be scored after time is up.
+      const limitMs = Number(fresh.question?.timeLimitSec || 0) * 1000;
+      const startedAt = fresh.questionStartedAt ? Date.parse(fresh.questionStartedAt) : NaN;
+      if (limitMs > 0 && Number.isFinite(startedAt) && Date.now() - startedAt > limitMs) {
+        await revealLocked(fresh);
+        late = true;
+        return store.getRoom(code);
       }
       const player = await requirePlayer(req, fresh);
       await store.saveAnswer(fresh.code, fresh.roundNumber, player.id, answer);
@@ -591,6 +602,7 @@ export function createApp({ store, ai, storeWarnings = [] }) {
       return store.getRoom(code);
     });
 
+    if (late) throw new HttpError(409, "Time's up! The round has been revealed — wait for the next challenge.");
     const viewer = await requirePlayer(req, updated);
     res.json(await buildState(updated, viewer));
   });

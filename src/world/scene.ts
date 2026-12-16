@@ -1447,21 +1447,24 @@ export class WorldScene {
       const root = entry.rig.root;
       if (!p || !p.online) {
         entry.anim = 'idle';
+        entry.rig.setAirborne(0);
         entry.rig.update(dt, 'idle');
         continue;
       }
       const dx = p.x - root.position.x;
-      const dy = p.y - root.position.y;
       const dz = p.z - root.position.z;
+      // Remote jump height is applied to the body only, so the blob shadow stays grounded.
+      const groundY = M.walkAt(p.x, p.z).y;
       const d2 = dx * dx + dz * dz;
       if (d2 > 900) {
-        root.position.set(p.x, p.y, p.z);
+        root.position.set(p.x, groundY, p.z);
       } else {
         const k = 1 - Math.exp(-dt * 10);
         root.position.x += dx * k;
-        root.position.y += dy * k;
+        root.position.y += (groundY - root.position.y) * k;
         root.position.z += dz * k;
       }
+      entry.rig.setAirborne(p.anim === 'jump' ? M.clamp(p.y - groundY, 0, 2.2) : 0);
       root.rotation.y = lerpAngle(root.rotation.y, p.heading, 1 - Math.exp(-dt * 10));
       entry.anim = p.anim;
       entry.rig.update(dt, p.anim);
